@@ -370,18 +370,19 @@ const Core = (() => {
     const m=/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(s)
     return m?(+m[1]||0)*3600+(+m[2]||0)*60+(+m[3]||0):0
   }
-  function allowed(v,min=120,max=480){
+  function allowed(v,min=120,max=480,allowOtherCategories=false){
     const s=v.snippet||{},d=v.contentDetails||{},status=v.status||{},r=d.regionRestriction||{},secs=duration(d.duration)
     const title=textKey(s.title)
-    return !!(s.title&&status.embeddable===true&&status.privacyStatus==='public'&&s.categoryId==='10'&&
+    const musicHint=/\b(audio|video oficial|official video|musica|lyrics|letra|vallenato|salsa|bachata|cumbia|merengue|tema oficial|en vivo)\b/.test(title)||/(?:- Topic|VEVO|Oficial|Official)\s*$/i.test(s.channelTitle||'')
+    return !!(s.title&&status.embeddable===true&&status.privacyStatus==='public'&&(s.categoryId==='10'||allowOtherCategories&&musicHint)&&
       (s.liveBroadcastContent==='none'||!s.liveBroadcastContent)&&secs>=min&&secs<=max&&(!r.blocked?.includes('CO'))&&
       (!r.allowed||r.allowed.includes('CO'))&&d.contentRating?.ytRating!=='ytAgeRestricted'&&
-      !/\b(mix|megamix|megamixes|mixes|popurri|nonstop|non stop|exitos|medley|enganchados|recopilacion|compilacion|playlist|full album|album completo|sesion de dj|shorts|reaccion|tutorial|karaoke|especial de|homenaje a|top \d+|entrevista|podcast|instrumental|varios artistas|concierto completo|lo mejor de|las mejores|hora de|set de|collage)\b/.test(title))
+      !/\b(mix|megamix|megamixes|mixes|popurri|nonstop|non stop|medley|enganchados|recopilacion|compilacion|playlist|full album|album completo|sesion de dj|shorts|reaccion|tutorial|karaoke|especial de|homenaje a|top \d+|entrevista|podcast|instrumental|varios artistas|concierto completo|lo mejor de|las mejores|hora de|set de|collage)\b/.test(title))
   }
   const clean=s=>String(s).replace(/[[(](?:[^\])]*(?:en vivo|concierto|[oO]ficial|official|letra|lyrics?|HD|audio|video|version|remaster|visualizer|4k|videoclip)[^\])]*)[)\]]/gi,' ').replace(/\s*(?:\||•|#).*$/,'').replace(/\s+(?:(?:cover |official )?audio|(?:music )?v[ií]deo(?: oficial)?|official video|letra|en vivo|hd|oficial|lyrics?|remaster(?:ed|izado)?)(\s+\d+)?\s*$/gi,'').replace(/[,|/\s–—-]+$/,'').replace(/\s+/g,' ').trim()
   const other=['Rafael Orozco','Jean Carlos Centeno','Martín Elías','Nelson Velásquez','Los Betos','Iván Villazón','Omar Geles','Felipe Peláez','Los Gigantes del Vallenato','Los Chiches Vallenatos','Farid Ortiz','Poncho Zuleta','Los Hermanos Zuleta','La India','Héctor Lavoe','Grupo Niche','Joe Arroyo','Marc Anthony','Rubén Blades','Frankie Ruiz','Jerry Rivera','Maelo Ruiz','Willie Colón','Gilberto Santa Rosa','Celia Cruz','Eddie Santiago','Víctor Manuelle','El Gran Combo de Puerto Rico','Juan Luis Guerra','Eddy Herrera','Romeo Santos','Aventura','Shakira','Juanes']
   function parse(v,genre,more=[]){
-    const {title:raw,channelTitle:channel,channelId}=v.snippet,original=raw.trim()
+    const {title:raw,channelTitle:channel='',channelId}=v.snippet,original=raw.trim()
     let title=clean(original),artist='',confidence=true
     const artists=[...artwork.map(a=>a[0]),...other,...more].map(a=>[a,canonical(a)]).concat([['Los Inquietos del Vallenato','los inquietos'],['Binomio de Oro','binomio de oro de america']]).filter(a=>a[1].length>=3).sort((a,b)=>b[1].length-a[1].length)
     const identify=s=>artists.find(a=>(' '+textKey(s)+' ').includes(' '+a[1]+' '))?.[0]
@@ -391,7 +392,7 @@ const Core = (() => {
     const found=identify(cleanedChannel)
     if(k>=0){
       artist=identify(parts[k])
-      if(parts.length>1)title=k===0?parts[parts.length-1]:parts[0]
+      if(parts.length>1)title=parts.filter((_,i)=>i!==k).join(' - ')
       else if(textKey(title).startsWith(textKey(artist)))title=title.slice(artist.length).replace(/^[\s\-:|–]+/,'')
     }else if(found){
       artist=found
@@ -537,6 +538,20 @@ const isSmall=()=>matchMedia('(max-width:760px)').matches
 const isNarrow=()=>matchMedia('(max-width:1060px)').matches
 const atGH=location.hostname==='eyamayai.github.io'&&location.protocol==='https:'
 const atPages=atGH&&location.pathname.toLowerCase().startsWith('/mi-radio/')
+const keyStore=storageName+'.youtubeKey'
+const validKey=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{18,120}$/.test(k)
+function savedKey(){
+  if(!atPages)return ''
+  try{const k=localStorage.getItem(keyStore);return validKey(k)?k:''}catch{return ''}
+}
+function rememberKey(k){
+  try{
+    if(k&&atPages)localStorage.setItem(keyStore,k)
+    else localStorage.removeItem(keyStore)
+    return true
+  }catch{return false}
+}
+if(s.agreed===true)token=savedKey()
 const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const btn=(action,icon,label,extra='',data='')=>`<button class="icon ${extra}" type="button" title="${h(label)}" aria-label="${h(label)}" data-do="${action}" ${data}>${I(icon)}</button>`
 const act=(action,label,ico='',cl='secondary',data='')=>`<button class="${cl}" type="button" data-do="${action}" ${data}>${ico?I(ico):''}${h(label)}</button>`
@@ -591,17 +606,40 @@ function artistsIn(ts=station()){return uniq(ts.map(t=>t.artist))}
 const selected=t=>s.selected===null||s.selected.includes(artistKey(t.artist))
 const library=v=>category(v).filter(t=>v!=='home'||selected(t))
 const viewItems=()=>library(view).filter(t=>view==='blocked'||!blocked(t))
-function searchLocal(term){
-  const words=key(term).split(' ').filter(Boolean)
-  return catalog.filter(t=>words.every(w=>key([t.title,t.artist,t.genre,t.original].join(' ')).includes(w)))
+const genreNames=new Set(['vallenato','vallenato clasico','vallenato romantico','nueva ola','salsa','salsa romantica','bachata','merengue','cumbia','champeta','reggaeton','regueton','rock','rock en espanol','pop','pop latino','musica popular','ranchera','bolero','banda','corridos','jazz','blues','rap','hip hop','musica electronica','gospel'])
+const isGenre=q=>genreNames.has(key(q))
+function songScore(t,term,network=false){
+  const q=key(term),a=key(t.artist),n=key(t.title),original=key(t.original)
+  if(!q)return -1
+  if(isGenre(term)){
+    const tag=key(t.genre)
+    return tag===q?180:tag.startsWith(q+' ')?155:
+      (' '+[a,original].join(' ')+' ').includes(' '+q+' ')?115:network?60:-1
+  }
+  if(q===n)return 240
+  if(q===a)return 225
+  const wordMatch=(field,w)=>(' '+field+' ').includes(' '+w+' ')
+  const terms=q.split(' ')
+  if((n===q||n.startsWith(q+' ')||n.endsWith(' '+q)))return 190
+  if((a.startsWith(q+' ')||a.endsWith(' '+q))&&terms.length>1)return 175
+  const combined=a+' '+n
+  if(terms.every(w=>wordMatch(combined,w)))return 155
+  if(terms.every(w=>wordMatch(original,w)))return 105
+  return !network&&q.length>=3&&(a.startsWith(q)||n.startsWith(q))?75:-1
 }
+function rankTracks(tracks,q){
+  return tracks.map(t=>[t,songScore(t,q)]).filter(([,score])=>score>=0)
+    .sort((a,b)=>b[1]-a[1]||Number(!!b[0].confidence)-Number(!!a[0].confidence)).map(([t])=>t)
+}
+function searchLocal(term){return rankTracks(catalog,term)}
 if(!s.selected&&!s.query)s.selected=artistsIn().slice(0,6).map(artistKey)
 if(!station().length&&s.query){s.query='';s.ids=[];s.selected=null}
-function setStation(term,results,keep=false){
+function setStation(term,results,keep=false,showAll=false){
   if(!keep&&s.selected)s.stations[key(genre())]=s.selected
-  s.query=key(term)==='vallenato'?'':term
+  s.query=term
   s.ids=unique(results).map(t=>t.id)
-  if(!keep){
+  if(showAll)s.selected=null
+  else if(!keep){
     const prefs=s.stations[key(genre())]
     s.selected=Array.isArray(prefs)&&station().some(t=>prefs.includes(artistKey(t.artist)))?prefs:artistsIn().map(artistKey)
   }
@@ -1195,9 +1233,9 @@ function like(t){
 }
 document.addEventListener('visibilitychange',handleVisibility)
 window.addEventListener('pagehide',()=>{leaving=true;token='';pause();if(work)restoreDeck(work,true);closeModal()})
-window.addEventListener('pageshow',()=>{leaving=false;drawSide();drawDeck()})
+window.addEventListener('pageshow',()=>{leaving=false;if(agreed&&!token)token=savedKey();drawSide();drawDeck()})
 
-/* Google recibe la clave en la cabecera de la consulta. Nunca se escribe en disco. */
+/* Google recibe la clave en la cabecera; el usuario decide si conservarla en este navegador. */
 const quota='Se alcanzó el límite de YouTube. Puedes seguir con las canciones guardadas.'
 async function yt(route,params,k=token){
   if(!k)throw Error('Conecta el buscador antes de consultar YouTube.')
@@ -1220,17 +1258,19 @@ async function yt(route,params,k=token){
   }catch(e){throw e.handled?e:Error('No se pudo consultar YouTube. Comprueba tu conexión e inténtalo de nuevo.')}
   finally{clearTimeout(timer)}
 }
-async function details(ids,genre,filter=true){
+async function details(ids,genre,filter=true,allowOtherCategories=false){
   const all=uniq(ids.filter(validID))
   if(!all.length)return []
   const d=await yt('videos',{part:'snippet,contentDetails,status',id:all.slice(0,50).join(','),fields:'items(id,snippet(title,channelTitle,channelId,liveBroadcastContent,categoryId),contentDetails(duration,regionRestriction,contentRating/ytRating),status(embeddable,privacyStatus))'})
-  return (d.items||[]).filter(v=>!filter||allowed(v,Math.round(s.min*60),Math.round(s.max*60))).map(v=>parse(v,genre,artistsIn(catalog))).filter(Boolean)
+  return (d.items||[]).filter(v=>!filter||allowed(v,Math.round(s.min*60),Math.round(s.max*60),allowOtherCategories)).map(v=>parse(v,genre,artistsIn(catalog))).filter(Boolean)
 }
 async function discover(q,cursor,artist=''){
-  const term=artist?artist+' música':q
-  const data=await yt('search',{type:'video',part:'snippet',maxResults:50,q:term+' -mix -recopilación -compilación -karaoke',regionCode:'CO',relevanceLanguage:'es',videoCategoryId:'10',videoEmbeddable:true,videoSyndicated:true,pageToken:cursor,fields:'nextPageToken,items(id/videoId)'})
-  const ts=await details((data.items||[]).map(x=>x.id.videoId),q)
-  return {items:ts,next:data.nextPageToken}
+  const term=artist||q,byGenre=!artist&&isGenre(q)
+  const data=await yt('search',{type:'video',part:'snippet',maxResults:50,
+    q:byGenre?term+' música':term,order:'relevance',regionCode:'CO',relevanceLanguage:'es',
+    videoCategoryId:byGenre?'10':undefined,videoEmbeddable:true,pageToken:cursor,fields:'nextPageToken,items(id/videoId)'})
+  const ts=await details((data.items||[]).map(x=>x.id?.videoId),artist?q:byGenre?q:'',true,!byGenre)
+  return {items:ts.filter(t=>songScore(t,term,true)>=0),next:data.nextPageToken}
 }
 const accepted=t=>!t.seed&&!t.manual&&!t.override
 function merge(results){
@@ -1252,11 +1292,11 @@ async function refreshSaved(){
   }
 }
 let searchPending=null
-function matchTerm(q){return key(q)==='vallenato'?catalog.filter(t=>key(t.genre)==='vallenato'):searchLocal(q)}
+function matchTerm(q){return searchLocal(q)}
 function commitLocal(q){
   const local=matchTerm(q)
   if(!local.length)return false
-  invalidate();lastRequest='';nextToken='';setStation(q,local)
+  invalidate();lastRequest='';nextToken='';setStation(q,local,false,true)
   $('#query').value=s.query;$('#clear').hidden=!s.query
   return true
 }
@@ -1271,31 +1311,44 @@ async function search(q,more=false,discovery=false){
     }
     searchPending={q,more,discovery};connect();return
   }
-  const cursor=more&&key(q)===key(lastRequest)?nextToken:''
+  const continuing=more&&key(q)===key(lastRequest)
+  if(continuing&&!nextToken){showStatus('Ya no hay más páginas para esta búsqueda.');return}
+  const cursor=continuing?nextToken:''
   const seq=++searchSerial
   showStatus('Buscando canciones individuales en YouTube…');scrollRail();busy=true
   $('#search').setAttribute('aria-busy','true')
   try{
     const local=matchTerm(q)
-    const r=await discover(q,cursor)
+    let page=await discover(q,cursor),usable=page.items,warning=''
     if(seq!==searchSerial||!token)return
-    let usable=r.items
-    if(!usable.length&&r.next){const retry=await discover(q,r.next);usable=retry.items;r.next=retry.next}
+    const existing=more&&key(q)===key(genre())?station():[]
+    if(page.next&&unique([...local,...existing,...usable]).filter(t=>!blocked(t)).length<12){
+      try{
+        const extra=await discover(q,page.next)
+        usable=[...usable,...extra.items];page=extra
+      }catch(e){warning=e.message}
+    }
     if(seq!==searchSerial||!token)return
-    const all=unique([...(more?station():[]),...local,...usable]).filter(t=>!blocked(t))
-    nextToken=r.next||'';lastRequest=q
-    if(!all.length){showStatus('No encontramos temas individuales disponibles. Prueba con otro nombre o ajusta la duración.','settings','Filtros',true);return}
-    const oldArtists=artistsIn().map(artistKey)
+    const all=unique(rankTracks([...local,...existing,...usable],q)).filter(t=>!blocked(t))
+    nextToken=page.next||'';lastRequest=q
+    if(!all.length){
+      showStatus(warning||'No encontramos canciones que coincidan. Prueba con el título y el artista. Si es una versión larga, puedes ajustar la duración.',
+        warning?'':nextToken?'expand':'settings',warning?'':nextToken?'Buscar en la siguiente página':'Filtros',true)
+      return
+    }
+    const hadAll=station().every(selected),totalBefore=unique([...local,...existing]).filter(t=>!blocked(t)).length
     merge(usable)
-    if(!more)invalidate()
-    if(more&&s.selected===null)s.selected=oldArtists
-    setStation(q,all,more);$('#query').value=s.query;$('#clear').hidden=!s.query
-    if(discovery||more&&artistsIn().some(name=>!oldArtists.includes(artistKey(name))))tab='discover'
-    const ambiguos=usable.filter(t=>!t.confidence).length
-    const msg=usable.length?'Resultados de YouTube · '+count(all.length,'tema')+' en la selección.'+(ambiguos?' Revisa los artistas desde el menú de cada canción.':''):'Sin resultados nuevos. Conservamos los temas guardados.'
-    showStatus(msg,r.next?'expand':'',r.next?'Ver más':'')
+    if(!more||!existing.length)invalidate()
+    setStation(q,all,!!existing.length,!existing.length||hadAll)
+    $('#query').value=s.query;$('#clear').hidden=!s.query
+    if(discovery)tab='discover'
+    const newCount=Math.max(0,all.length-totalBefore)
+    const msg='Resultados para «'+q+'» · '+count(all.length,'canción','canciones')+
+      (newCount?' ('+newCount+' de YouTube que no estaban en la selección).':'. No se añadieron canciones nuevas en esta página.')+
+      (warning?' '+warning:'')
+    showStatus(msg,page.next?'expand':'',page.next?'Ver más resultados':'')
     render()
-  }catch(e){if(seq===searchSerial)showStatus(e.message,'connect','Conexión',true)}
+  }catch(e){if(seq===searchSerial)showStatus(e.message,e.message===quota?'':'connect',e.message===quota?'':'Conexión',true)}
   finally{if(seq===searchSerial){busy=false;$('#search').removeAttribute('aria-busy')}}
 }
 async function uploadPage(channelId,cursor,q){
@@ -1374,12 +1427,12 @@ function privacy(full=false){
   dlg('Privacidad y términos',`<p>Sonora es una radio personal independiente. Al usarla, aceptas los ${link('https://www.youtube.com/t/terms','Términos del Servicio de YouTube')}. Sonora usa los servicios de la API de YouTube. Consulta la ${link('https://policies.google.com/privacy?hl=es','Política de Privacidad de Google')}.</p>
   <h3>En este navegador</h3><p>Guardamos localmente tus listas, filtros, selección, favoritos, bloqueos, historial, canciones ingresadas y avance de la ronda. Las fichas consultadas a través de la API se descartan al abrir la radio después de 29 días y se pueden renovar al reconectar. Puedes borrar tus preferencias desde Configuración o borrando los datos del sitio.</p>
   <h3>En internet</h3><p>Google recibe los términos de búsqueda, videos consultados y datos técnicos al usar sus servicios. YouTube puede acceder a cookies del dispositivo, registrar actividad según tus ajustes y mostrar anuncios. El alojamiento recibe los datos técnicos habituales de una visita web.</p>
-  <p>La clave que introduzcas se usa en memoria para consultar a Google y se descarta al desconectar o recargar. Sonora no pide tu contraseña ni accede a tus listas privadas de YouTube. Puedes revisar ${link('https://security.google.com/settings/security/permissions','los permisos de Google')}.</p>
+  <p>La clave se envía a Google para consultar YouTube. Si marcas «Recordar en este navegador», queda guardada en el almacenamiento local de este sitio hasta que desconectes o borres los datos. No marques esa opción en un equipo compartido. Sonora no pide tu contraseña ni accede a tus listas privadas de YouTube. Puedes revisar ${link('https://security.google.com/settings/security/permissions','los permisos de Google')}.</p>
   <p>Para consultas sobre privacidad, ${link('https://github.com/eyamayai/mi-radio/issues','contacta al responsable en GitHub')}. Evita publicar credenciales o datos personales.</p>`,full?'Aceptar y continuar':'',full?approve:null)
 }
 function connect(){
   if(token){
-    dlg('Buscador conectado',`<p>Las búsquedas en YouTube están habilitadas para esta pestaña. La clave se borrará al recargar o desconectar.</p><p class="hint">Tu música y tus preferencias seguirán en este navegador.</p>`,'Desconectar',()=>{token='';stationRev++;searchSerial++;busy=false;autoTried=false;searchPending=null;closeModal();render();showStatus();toast('Buscador desconectado')})
+    dlg('Buscador conectado',`<p>Las búsquedas en YouTube están habilitadas. ${savedKey()?'La clave está guardada en este navegador.':'La clave solo está activa en esta pestaña.'} Si desconectas, Sonora olvida la clave.</p><p class="hint">Tu música y tus preferencias seguirán en este navegador.</p>`,'Desconectar',()=>{if(!rememberKey(''))throw Error('No se pudo borrar la clave. Borra los datos de este sitio desde el navegador.');token='';stationRev++;searchSerial++;busy=false;$('#search').removeAttribute('aria-busy');autoTried=false;searchPending=null;closeModal();render();showStatus();toast('Buscador desconectado')})
     return
   }
   const privacy=`<p class="hint">Para escuchar el catálogo inicial o añadir un enlace de YouTube puedes continuar sin clave.</p>`
@@ -1390,13 +1443,15 @@ function connect(){
   const attempt=++loadedKeyForKey
   dlg('Conectar el buscador',`<p>Usa tu propia clave restringida de YouTube Data API v3 para buscar música fuera de la selección inicial.</p>
   <label>Clave de API<input id="secret" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Pega aquí tu clave" autofocus required minlength="18" maxlength="120"></label>
-  <p class="hint">Solo se envía a Google. Se usa en esta pestaña y se borra al recargar. No la guardes en el navegador ni la compartas.</p>${privacy}`,'Conectar',async()=>{
+  <label><input name="remember" type="checkbox"> Recordar en este navegador</label>
+  <p class="hint">Solo se envía a Google. Guarda la clave aquí solo en un equipo de confianza. Puedes olvidarla al desconectar.</p>${privacy}`,'Conectar',async data=>{
     const field=$('#secret'),k=field.value.trim();field.value=''
-    if(!/^[a-zA-Z0-9_-]{18,120}$/.test(k))throw Error('Revisa el formato de la clave.')
+    if(!validKey(k))throw Error('Revisa el formato de la clave.')
     $('#dlgMsg').textContent='Verificando con Google…'
     await yt('videos',{part:'id',id:seeds[0].id},k)
     if(!field.isConnected||attempt!==loadedKeyForKey)return
-    token=k;autoTried=false;closeModal();toast('Buscador de YouTube conectado');render()
+    const remember=data.has('remember'),stored=rememberKey(remember?k:'')
+    token=k;autoTried=false;closeModal();toast(remember&&!stored?'Conectado, pero el navegador no pudo recordar la clave.':'Buscador de YouTube conectado');render()
     refreshSaved().then(render).catch(e=>showStatus(e.message,'','',true))
     if(searchPending){const {q,more,discovery}=searchPending;searchPending=null;search(q,more,discovery)}
   })
@@ -1597,9 +1652,9 @@ function handle(a,id,b){
     case 'tracks':case 'discover':tab=a;drawTracks();break
     case 'submit':search($('#query').value);break
     case 'grow':if(!busy)search(genre(),true,tab==='discover');break
-    case 'expand':if(!busy)search(genre(),true,false);break
+    case 'expand':if(!busy)search(lastRequest||genre(),true,false);break
     case 'erase':confirmAction('Borrar datos locales','Se borrarán las listas, filtros, historial, preferencias y canciones que agregaste en este navegador.','Borrar',()=>{
-      localStorage.removeItem(storageName);token='';location.reload()
+      localStorage.removeItem(storageName);rememberKey('');token='';location.reload()
     });break
     case 'clearhistory':confirmAction('Borrar historial','Se borrarán tus reproducciones recientes y comenzará una nueva ronda. Se conservarán favoritas, listas y bloqueos.','Borrar',()=>{
       s.recent=[];s.seen=[];s.lastArtist='';used.clear()
@@ -1622,7 +1677,7 @@ $('#artists').addEventListener('change',e=>{
 })
 $('#search').addEventListener('submit',e=>{e.preventDefault();const q=$('#query').value;consent(()=>search(q))})
 $('#query').addEventListener('input',e=>{
-  searchSerial++;busy=false;draft=e.target.value.trim();$('#clear').hidden=!draft&&!s.query
+  searchSerial++;busy=false;$('#search').removeAttribute('aria-busy');draft=e.target.value.trim();$('#clear').hidden=!draft&&!s.query
   showStatus();$('#tracks').dataset.limit=80;drawTracks()
   if(!draft&&s.query&&agreed)home()
 })
@@ -1639,6 +1694,7 @@ window.addEventListener('resize',()=>{$('#pop').hidden=true;if(!isNarrow())sideb
 $('#query').value=s.query;$('#clear').hidden=!s.query
 sidebar(false);if(agreed)save()
 render()
+if(token)refreshSaved().then(render).catch(()=>{})
 
 
 })()</script>
