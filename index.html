@@ -66,6 +66,7 @@ kbd{color:#9ba1aa;font-size:.86rem;min-width:22px;border-radius:5px;background:#
 .caption h2{font-size:.79rem;font-weight:700;color:#a4abb4;letter-spacing:.12em;text-transform:uppercase}
 #artists{max-height:345px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#40444a transparent}
 .artist{display:flex;gap:11px;align-items:center;color:#dee1e5;cursor:pointer;min-height:35px;padding:3px 11px;border-radius:8px;line-height:1.25;font-size:.9rem}
+.artistLine{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}.artistLine .artist{min-width:0;padding-right:4px}.artistMore{width:26px;height:28px;padding:3px}.artistMore .ico{width:14px;height:14px}
 .artist input{appearance:none;display:block;margin:0;width:16px;height:16px;border-radius:4px;flex:none;border:1.5px solid #68717e;background:none}
 .artist input:checked{background:var(--accent) center/14px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' viewBox='0 0 16 16'%3E%3Cpath d='m3 8 3 3 7-7' stroke='%23071a14' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");border-color:var(--accent)}
 .artist input:focus-visible{outline:2px solid white}
@@ -265,7 +266,7 @@ body{padding-bottom:76px}#top{display:grid;height:var(--head);grid-template-colu
 <div class="topmain">
 <form id="search" role="search">
 <div class="s-input"><button class="icon" type="submit" aria-label="Buscar" data-icon="search"></button>
-<input id="query" type="search" placeholder="Buscar canción, artista o género" aria-label="Buscar canción, artista o género" maxlength="120" autocomplete="off">
+<input id="query" type="search" placeholder="Agregar artista, género o canción" aria-label="Buscar canción, artista o género" maxlength="120" autocomplete="off">
 <button class="icon" id="clear" type="button" data-do="clear" aria-label="Quitar búsqueda" data-icon="x" hidden></button><kbd>/</kbd></div>
 <button class="icon" type="button" id="tune" data-do="settings" data-icon="sliders" aria-label="Filtros de búsqueda" title="Filtros de búsqueda"></button>
 </form>
@@ -377,10 +378,10 @@ const Core = (() => {
     return !!(s.title&&status.embeddable===true&&status.privacyStatus==='public'&&(s.categoryId==='10'||allowOtherCategories&&musicHint)&&
       (s.liveBroadcastContent==='none'||!s.liveBroadcastContent)&&secs>=min&&secs<=max&&(!r.blocked?.includes('CO'))&&
       (!r.allowed||r.allowed.includes('CO'))&&d.contentRating?.ytRating!=='ytAgeRestricted'&&
-      !/\b(mix|megamix|megamixes|mixes|popurri|nonstop|non stop|medley|enganchados|recopilacion|compilacion|playlist|full album|album completo|sesion de dj|shorts|reaccion|tutorial|karaoke|especial de|homenaje a|top \d+|entrevista|podcast|instrumental|varios artistas|concierto completo|lo mejor de|las mejores|hora de|set de|collage)\b/.test(title))
+      !/\b(mix|megamix|megamixes|mixes|popurri|nonstop|non stop|medley|enganchados|recopilacion|compilacion|playlist|full album|album completo|sesion de dj|shorts|reaccion|tutorial|karaoke|especial de|homenaje a|top \d+|entrevista|podcast|instrumental|varios artistas|concierto completo|lo mejor de|las mejores|set de|collage)\b/.test(title))
   }
   const clean=s=>String(s).replace(/[[(](?:[^\])]*(?:en vivo|concierto|[oO]ficial|official|letra|lyrics?|HD|audio|video|version|remaster|visualizer|4k|videoclip)[^\])]*)[)\]]/gi,' ').replace(/\s*(?:\||•|#).*$/,'').replace(/\s+(?:(?:cover |official )?audio|(?:music )?v[ií]deo(?: oficial)?|official video|letra|en vivo|hd|oficial|lyrics?|remaster(?:ed|izado)?)(\s+\d+)?\s*$/gi,'').replace(/[,|/\s–—-]+$/,'').replace(/\s+/g,' ').trim()
-  const other=['Rafael Orozco','Jean Carlos Centeno','Martín Elías','Nelson Velásquez','Los Betos','Iván Villazón','Omar Geles','Felipe Peláez','Los Gigantes del Vallenato','Los Chiches Vallenatos','Farid Ortiz','Poncho Zuleta','Los Hermanos Zuleta','La India','Héctor Lavoe','Grupo Niche','Joe Arroyo','Marc Anthony','Rubén Blades','Frankie Ruiz','Jerry Rivera','Maelo Ruiz','Willie Colón','Gilberto Santa Rosa','Celia Cruz','Eddie Santiago','Víctor Manuelle','El Gran Combo de Puerto Rico','Juan Luis Guerra','Eddy Herrera','Romeo Santos','Aventura','Shakira','Juanes']
+  const other=['Kaleth Morales','Rafael Orozco','Jean Carlos Centeno','Martín Elías','Nelson Velásquez','Los Betos','Iván Villazón','Omar Geles','Felipe Peláez','Los Gigantes del Vallenato','Los Chiches Vallenatos','Farid Ortiz','Poncho Zuleta','Los Hermanos Zuleta','La India','Héctor Lavoe','Grupo Niche','Joe Arroyo','Marc Anthony','Rubén Blades','Frankie Ruiz','Jerry Rivera','Maelo Ruiz','Willie Colón','Gilberto Santa Rosa','Celia Cruz','Eddie Santiago','Víctor Manuelle','El Gran Combo de Puerto Rico','Juan Luis Guerra','Eddy Herrera','Romeo Santos','Aventura','Shakira','Juanes']
   function parse(v,genre,more=[]){
     const {title:raw,channelTitle:channel='',channelId}=v.snippet,original=raw.trim()
     let title=clean(original),artist='',confidence=true
@@ -388,7 +389,10 @@ const Core = (() => {
     const identify=s=>artists.find(a=>(' '+textKey(s)+' ').includes(' '+a[1]+' '))?.[0]
     const cleanedChannel=clean(channel.replace(/\s*(?:- Topic|VEVO|Oficial|Official|Music|Records)\s*$/i,''))
     const parts=title.split(/\s+[-–—:]\s+|\s*:\s+|,\s+/).filter(Boolean)
-    let k=parts.findIndex(p=>identify(p))
+    let k=parts.findIndex(p=>{
+      const name=identify(p),label=canonical(p),prefix=canonical(name)
+      return name&&(label===prefix||label.startsWith(prefix+' '))
+    })
     const found=identify(cleanedChannel)
     if(k>=0){
       artist=identify(parts[k])
@@ -526,14 +530,18 @@ function sleeve(t){
 
 const {seeds,textKey:key,canonical:artistKey,sig,same,unique,mix,parse,allowed,idFrom}=Core
 const storageName='sonora.mi-radio.v1',month=29*86400000
-const defaults=()=>({manual:[],cache:[],favorites:[],blocks:[],recent:[],seen:[],lists:[],stations:{},selected:null,query:'',ids:[],lastID:'',lastArtist:'',min:2,max:8,autosearch:true,cycle:1,mixLists:true})
+const defaults=()=>({manual:[],cache:[],favorites:[],blocks:[],recent:[],seen:[],lists:[],stations:{},selected:null,query:'',ids:[],stationIds:null,lastID:'',lastArtist:'',min:2,max:8,autosearch:true,cycle:1,mixLists:true})
 function load(){
   try{return {...defaults(),...JSON.parse(localStorage.getItem(storageName)||'{}')}}catch{return defaults()}
 }
-let s=load(),token='',view='home',tab='tracks',draft='',active='home',current=null,playlist=[],queue=[],pin=[],omitted=[],failed=[],tempDone=false
+let s=load()
+const firstStation=s.stationIds===null&&!s.query&&s.selected===null
+s.stationIds=Array.isArray(s.stationIds)?s.stationIds:Array.isArray(s.ids)?s.ids:[]
+s.query='';s.ids=[]
+let token='',view='home',tab='tracks',draft='',active='home',current=null,playlist=[],queue=[],pin=[],omitted=[],failed=[],tempDone=false
 let playing=false,started=false,muted=false,wantPlay=false,busy=false,autoBusy=false,broken=false
 let searchSerial=0,stationRev=0,autoTried=false,lastToast=0,player=null,lastPlayId='',noticeTimer=0,loadedKey=0,retries=0
-let nextToken='',lastRequest='',pageTokens=new Map(),officialChannels=new Map()
+let lastRequest='',lastArtistRequest='',searchPages=new Map(),pageTokens=new Map(),officialChannels=new Map()
 const isSmall=()=>matchMedia('(max-width:760px)').matches
 const isNarrow=()=>matchMedia('(max-width:1060px)').matches
 const atGH=location.hostname==='eyamayai.github.io'&&location.protocol==='https:'
@@ -588,12 +596,11 @@ const favored=t=>has(s.favorites,t)
 const played=t=>used.has(sig(t))||used.has(t.id)
 const eligible=t=>!!t&&!blocked(t)&&!failed.includes(t.id)&&!omitted.includes(t.id)
 const canReplay=t=>eligible(t)&&(!played(t)||active!=='home')
-const genre=()=>s.query||'Vallenato'
+const genre=()=>station().some(t=>t.genre&&key(t.genre)!=='vallenato')?'Mi mezcla':'Vallenato'
 const titleOf=v=>({home:genre(),likes:'Favoritas',history:'Historial',blocked:'Bloqueadas'}[v]||listOf(v)?.name||'Mi lista')
 const currentLabel=()=>titleOf(active)
 function station(){
-  if(!s.query)return catalog.filter(t=>key(t.genre)==='vallenato')
-  return get(s.ids)
+  return unique([...seeds,...s.manual.filter(t=>key(t.genre)==='vallenato'),...s.stationIds.map(track)].map(t=>t&&track(t.id)))
 }
 function category(v=view){
   if(v==='home')return station()
@@ -632,21 +639,23 @@ function rankTracks(tracks,q){
     .sort((a,b)=>b[1]-a[1]||Number(!!b[0].confidence)-Number(!!a[0].confidence)).map(([t])=>t)
 }
 function searchLocal(term){return rankTracks(catalog,term)}
-if(!s.selected&&!s.query)s.selected=artistsIn().slice(0,6).map(artistKey)
-if(!station().length&&s.query){s.query='';s.ids=[];s.selected=null}
-function setStation(term,results,keep=false,showAll=false){
-  if(!keep&&s.selected)s.stations[key(genre())]=s.selected
-  s.query=term
-  s.ids=unique(results).map(t=>t.id)
-  if(showAll)s.selected=null
-  else if(!keep){
-    const prefs=s.stations[key(genre())]
-    s.selected=Array.isArray(prefs)&&station().some(t=>prefs.includes(artistKey(t.artist)))?prefs:artistsIn().map(artistKey)
-  }
-  view='home';tab='tracks';draft='';stationRev++;autoTried=false
-  if(active==='home'&&!started){unmountPlayer();current=null;playerMsg()}
-  if(active==='home')rebuild()
-  save();render()
+if(firstStation)s.selected=artistsIn().slice(0,6).map(artistKey)
+function addToStation(results,interactive=true){
+  const before=station(),oldArtists=new Set(artistsIn(before).map(artistKey))
+  const acceptedTracks=unique([...before,...results.filter(t=>!blocked(t))]).slice(before.length)
+  if(acceptedTracks.length){
+    s.stationIds=uniq([...s.stationIds,...acceptedTracks.map(t=>t.id)])
+    merge(acceptedTracks)
+    const newcomers=artistsIn(acceptedTracks).map(artistKey).filter(a=>!oldArtists.has(a))
+    if(s.selected!==null&&newcomers.length)s.selected=uniq([...s.selected,...newcomers])
+    save()
+  }else if(interactive)save()
+  if(interactive){
+    view='home';tab='tracks';draft='';$('#query').value='';$('#clear').hidden=true
+    if(acceptedTracks.length){stationRev++;autoTried=false}
+    if(active==='home')updatePlan();else render()
+  }else if(acceptedTracks.length)render()
+  return acceptedTracks
 }
 function invalidate(){
   omitted=[];pin=[];autoTried=false;stationRev++
@@ -689,9 +698,9 @@ function playerMsg(message='',action='',label='',error=false){
 function drawSide(){
   $('#library').innerHTML=[['home','Radio libre','radio'],['likes','Favoritas','heart',s.favorites.length],['history','Historial','history'],['blocked','Bloqueadas','ban',s.blocks.length]].map(([name,label,icon,n])=>`<button class="nav ${view===name?'active':''}" data-do="nav" data-id="${name}" ${view===name?'aria-current="page"':''}>${I(icon)}${label}${n?`<span class="num">${n}</span>`:''}</button>`).join('')
   $('#filterbox').hidden=$('#divList').hidden=view!=='home'
-  const arr=station(),names=artistsIn(arr)
+  const arr=station().filter(t=>!blocked(t)),names=artistsIn()
   $('#all').textContent=arr.length&&arr.every(selected)?'Ninguno':'Todos'
-  $('#artists').innerHTML=names.map((name,i)=>`<label class="artist" title="${h(name)}"><input type="checkbox" value="${i}" ${s.selected===null||s.selected.includes(artistKey(name))?'checked':''}><span class="clip">${h(name)}</span><span class="num">${arr.filter(x=>x.artist===name).length}</span></label>`).join('')
+  $('#artists').innerHTML=names.map((name,i)=>`<div class="artistLine"><label class="artist" title="${h(name)}"><input type="checkbox" value="${i}" ${s.selected===null||s.selected.includes(artistKey(name))?'checked':''}><span class="clip">${h(name)}</span><span class="num">${arr.filter(x=>x.artist===name).length}</span></label>${btn('artistMore','add','Buscar más de '+name,'artistMore','data-id="'+i+'"')}</div>`).join('')
   $('#lists').innerHTML=s.lists.map(l=>`<button data-do="nav" data-id="${l.id}" class="nav ${view===l.id?'active':''}">${I('list')}<span class="clip">${h(l.name)}</span><span class="num">${l.ids.length}</span></button>`).join('')||act('newlist','Crear una lista','listadd','nav createNav')
   $('#access').innerHTML=I(token?'check':'link')+(token?'Conectado':'Conectar YouTube')
   $('#access').title=token?'Administrar la conexión':'Conectar el buscador de YouTube'
@@ -727,30 +736,27 @@ function entry(t,i,small=false){
 }
 function drawTracks(){
   let arr=viewItems()
-  if(view==='home'&&!s.query){const featured=arr.find(t=>t.id==='wDeZiEZGS3Q');if(featured)arr=[featured,...arr.filter(t=>t!==featured)]}
-  const isSearch=!!draft
-  if(isSearch)arr=searchLocal(draft).filter(t=>!blocked(t))
-  const explore=tab==='discover'&&!draft&&view==='home'
-  const forms=view==='home'&&!draft?`<div class="tabs">${act('tracks','Canciones','','tab '+(explore?'':'active'))}${act('discover','Descubrir','','tab '+(explore?'active':''))}</div>`:`<h2>${draft?'En tu biblioteca':view==='history'?'Últimas canciones':view==='blocked'?'Temas excluidos':'Canciones'}</h2>`
-  $('#tableHead').innerHTML=forms+'<div class="rowActions">'+(view==='home'&&!draft?`<button data-do="artists" class="icon small mobile-filter" title="Filtrar artistas" aria-label="Filtrar artistas">${I('user')}</button>`:'')+(view!=='blocked'&&!draft?`<button class="text" data-do="${explore?'grow':'manual'}" aria-label="${explore?'Buscar más':'Añadir canción'}">${I(explore?'search':'plus')}<span class="full">${explore?'Buscar más':'Añadir canción'}</span></button>`:'')+'</div>'
+  if(view==='home'){const featured=arr.find(t=>t.id==='wDeZiEZGS3Q');if(featured)arr=[featured,...arr.filter(t=>t!==featured)]}
+  const explore=tab==='discover'&&view==='home'
+  const forms=view==='home'?`<div class="tabs">${act('tracks','Canciones','','tab '+(explore?'':'active'))}${act('discover','Descubrir','','tab '+(explore?'active':''))}</div>`:`<h2>${view==='history'?'Últimas canciones':view==='blocked'?'Temas excluidos':'Canciones'}</h2>`
+  $('#tableHead').innerHTML=forms+'<div class="rowActions">'+(view==='home'?`<button data-do="artists" class="icon small mobile-filter" title="Filtrar artistas" aria-label="Filtrar artistas">${I('user')}</button>`:'')+(view!=='blocked'?`<button class="text" data-do="${explore?'grow':'manual'}" aria-label="${explore?'Buscar más':'Añadir canción'}">${I(explore?'search':'plus')}<span class="full">${explore?'Buscar más':'Añadir canción'}</span></button>`:'')+'</div>'
   if(explore){
     const ts=station().filter(t=>!blocked(t)&&!selected(t)),names=artistsIn(ts)
     $('#tracks').innerHTML=names.map(name=>{
       const artistTracks=ts.filter(t=>t.artist===name),t=artistTracks[0]
       return `<div class="track"><span class="entry">${sleeve(t)}<span class="info"><span class="name clip">${h(name)}</span><span class="by clip">${count(artistTracks.length,'canción','canciones')} · ${h(t.title)}</span></span></span>${act('artistAdd','Incluir','plus','outline','data-id="'+t.id+'"')}</div>`
-    }).join('')||blank('compass','Ya elegiste a todos los artistas','Busca más intérpretes de '+genre()+' en YouTube para ampliar tu mezcla.',act('grow','Buscar artistas','search'))
+    }).join('')||blank('compass','Ya elegiste a todos los artistas','Busca un artista o género para sumar a Radio libre.',act('grow','Buscar artistas','search'))
     $('#moreResults').innerHTML=''
     return
   }
-  let empty=draft?blank('search','Sin coincidencias locales','Puedes buscar «'+draft+'» en el catálogo de YouTube.',act('submit','Buscar en YouTube','search')):
-    view==='home'?blank('radio',station().length?'Elige artistas para tu radio':'Aún no hay canciones',station().length?'Selecciona a quienes quieras escuchar o incluye a todos.':'Prueba con otro género o cambia los filtros.',station().length?act('all','Incluir a todos'):act('home','Volver a Vallenato')):
+  let empty=view==='home'?blank('radio',station().length?'Elige artistas para tu radio':'Aún no hay canciones',station().length?'Selecciona a quienes quieras escuchar o incluye a todos.':'Prueba con otro género o cambia los filtros.',station().length?act('all','Incluir a todos'):act('home','Volver a Vallenato')):
     view==='likes'?blank('heart','Tu colección de favoritas','Pulsa el corazón de una canción para encontrarla aquí.',act('navhome','Ver canciones')):
     view==='history'?blank('history','Sin reproducciones todavía','Las canciones que suenen en esta radio aparecerán aquí.',act('navhome','Volver a la radio')):
     view==='blocked'?blank('ban','No has bloqueado canciones','Podrás desbloquear aquí los temas que decidas excluir.'):
     blank('list','La lista está vacía','En la radio, usa el botón + junto a una canción y elige esta lista.',act('navhome','Ver canciones'))
   const num=Number($('#tracks').dataset.limit||80)
   $('#tracks').innerHTML=arr.slice(0,num).map((t,i)=>entry(t,i)).join('')||empty
-  $('#moreResults').innerHTML=arr.length>num?act('longer','Mostrar más canciones'):draft&&arr.length?act('submit','Buscar también en YouTube','search'):view==='home'&&!draft&&arr.length?act('grow','Buscar más en YouTube','search','outline'):''
+  $('#moreResults').innerHTML=arr.length>num?act('longer','Mostrar más canciones'):view==='home'&&arr.length?act('grow','Buscar más en YouTube','search','outline'):''
 }
 function drawDeck(){
   document.body.classList.toggle('playing',playing)
@@ -1131,7 +1137,6 @@ function toggle(){
 function start(shuffle=false){
   const can=viewItems()
   if(!can.length)return
-  if(draft){if(commitLocal(draft))return start(shuffle);search(draft);return}
   if(!shuffle&&view===active&&current&&can.some(t=>same(t,current))&&!tempDone){toggle();return}
   pause();unmountPlayer();resetSource(view);tempDone=false
   if(shuffle&&view!=='home')s.mixLists=true
@@ -1269,13 +1274,13 @@ async function discover(q,cursor,artist=''){
   const data=await yt('search',{type:'video',part:'snippet',maxResults:50,
     q:byGenre?term+' música':term,order:'relevance',regionCode:'CO',relevanceLanguage:'es',
     videoCategoryId:byGenre?'10':undefined,videoEmbeddable:true,pageToken:cursor,fields:'nextPageToken,items(id/videoId)'})
-  const ts=await details((data.items||[]).map(x=>x.id?.videoId),artist?q:byGenre?q:'',true,!byGenre)
+  const ts=await details((data.items||[]).map(x=>x.id?.videoId),byGenre?q:'',true,!byGenre)
   return {items:ts.filter(t=>songScore(t,term,true)>=0),next:data.nextPageToken}
 }
 const accepted=t=>!t.seed&&!t.manual&&!t.override
 function merge(results){
   const old=new Map(s.cache.filter(accepted).map(t=>[t.id,t]))
-  const keep=new Set([...s.recent,...s.lists.flatMap(l=>l.ids),...s.favorites.map(f=>f.id),...s.blocks.map(f=>f.id),...s.ids,...queue.map(t=>t.id),current?.id])
+  const keep=new Set([...s.recent,...s.lists.flatMap(l=>l.ids),...s.favorites.map(f=>f.id),...s.blocks.map(f=>f.id),...s.stationIds,...queue.map(t=>t.id),current?.id])
   for(const t of results)if(accepted(t)){
     old.set(t.id,t)
     if(t.official&&t.channelId)officialChannels.set(artistKey(t.artist),t.channelId)
@@ -1285,71 +1290,67 @@ function merge(results){
   inventory();save()
 }
 async function refreshSaved(){
-  const ids=uniq([...s.favorites.map(t=>t.id),...s.lists.flatMap(l=>l.ids),...s.blocks.map(t=>t.id),...s.recent]).filter(id=>!track(id))
+  const ids=uniq([...s.favorites.map(t=>t.id),...s.lists.flatMap(l=>l.ids),...s.blocks.map(t=>t.id),...s.stationIds,...s.recent]).filter(id=>!track(id))
   while(ids.length&&token){
     let fresh=await details(ids.splice(0,50),'Biblioteca',false)
     if(token)merge(fresh)
   }
 }
 let searchPending=null
-function matchTerm(q){return searchLocal(q)}
-function commitLocal(q){
-  const local=matchTerm(q)
-  if(!local.length)return false
-  invalidate();lastRequest='';nextToken='';setStation(q,local,false,true)
-  $('#query').value=s.query;$('#clear').hidden=!s.query
-  return true
+function recognizedArtist(q,tracks){
+  return artistsIn(tracks).find(a=>artistKey(a)===artistKey(q))||''
 }
-async function search(q,more=false,discovery=false){
+function matchingSearch(q,tracks,artist=''){
+  return unique(rankTracks(tracks,q)).filter(t=>!blocked(t)&&(!artist||artistKey(t.artist)===artistKey(artist)))
+}
+function commitLocal(q){
+  const local=matchingSearch(q,searchLocal(q),recognizedArtist(q,catalog))
+  return local.length?addToStation(local):null
+}
+async function search(q,more=false,discovery=false,forcedArtist=''){
   q=q.trim().replace(/\s+/g,' ')
   if(!q){home();return}
   if(/^AIza[\w-]{15}/.test(q)){clearInput();toast('Usa Conectar YouTube para introducir la clave.');return}
+  const artist=forcedArtist||(!isGenre(q)?recognizedArtist(q,catalog):'')
+  lastRequest=q;lastArtistRequest=forcedArtist
   if(!token){
-    if(!more&&commitLocal(q)){
-      showStatus('Estás viendo coincidencias guardadas.','expand','Buscar en YouTube')
+    const added=!more?commitLocal(q):null
+    if(added){
+      showStatus(added.length?count(added.length,'canción guardada agregada','canciones guardadas agregadas')+' a Radio libre.':'Las coincidencias guardadas ya están en Radio libre.','expand','Sumar desde YouTube')
       scrollRail();return
     }
-    searchPending={q,more,discovery};connect();return
+    searchPending={q,more,discovery,forcedArtist};connect();return
   }
-  const continuing=more&&key(q)===key(lastRequest)
-  if(continuing&&!nextToken){showStatus('Ya no hay más páginas para esta búsqueda.');return}
-  const cursor=continuing?nextToken:''
+  const pageKey=(forcedArtist&&isGenre(q)?'artist:':'text:')+key(q)
+  const previous=more?searchPages.get(pageKey):undefined
+  if(previous===null){showStatus('Ya no hay más páginas para «'+q+'» en esta sesión.');return}
   const seq=++searchSerial
-  showStatus('Buscando canciones individuales en YouTube…');scrollRail();busy=true
+  showStatus('Buscando canciones para sumar a Radio libre…');scrollRail();busy=true
   $('#search').setAttribute('aria-busy','true')
+  const corpus=[...searchLocal(q)], prior=station()
+  let cursor=previous||'', pages=0, warning=''
+  const choose=()=>matchingSearch(q,corpus,artist||(!isGenre(q)&&recognizedArtist(q,corpus)))
+  const newCount=()=>choose().filter(t=>!prior.some(p=>same(p,t))).length
   try{
-    const local=matchTerm(q)
-    let page=await discover(q,cursor),usable=page.items,warning=''
-    if(seq!==searchSerial||!token)return
-    const existing=more&&key(q)===key(genre())?station():[]
-    if(page.next&&unique([...local,...existing,...usable]).filter(t=>!blocked(t)).length<12){
-      try{
-        const extra=await discover(q,page.next)
-        usable=[...usable,...extra.items];page=extra
-      }catch(e){warning=e.message}
-    }
-    if(seq!==searchSerial||!token)return
-    const all=unique(rankTracks([...local,...existing,...usable],q)).filter(t=>!blocked(t))
-    nextToken=page.next||'';lastRequest=q
-    if(!all.length){
-      showStatus(warning||'No encontramos canciones que coincidan. Prueba con el título y el artista. Si es una versión larga, puedes ajustar la duración.',
-        warning?'':nextToken?'expand':'settings',warning?'':nextToken?'Buscar en la siguiente página':'Filtros',true)
-      return
-    }
-    const hadAll=station().every(selected),totalBefore=unique([...local,...existing]).filter(t=>!blocked(t)).length
-    merge(usable)
-    if(!more||!existing.length)invalidate()
-    setStation(q,all,!!existing.length,!existing.length||hadAll)
-    $('#query').value=s.query;$('#clear').hidden=!s.query
-    if(discovery)tab='discover'
-    const newCount=Math.max(0,all.length-totalBefore)
-    const msg='Resultados para «'+q+'» · '+count(all.length,'canción','canciones')+
-      (newCount?' ('+newCount+' de YouTube que no estaban en la selección).':'. No se añadieron canciones nuevas en esta página.')+
-      (warning?' '+warning:'')
-    showStatus(msg,page.next?'expand':'',page.next?'Ver más resultados':'')
-    render()
-  }catch(e){if(seq===searchSerial)showStatus(e.message,e.message===quota?'':'connect',e.message===quota?'':'Conexión',true)}
+    do{
+      const page=await discover(q,cursor,forcedArtist)
+      if(seq!==searchSerial||!token)return
+      corpus.push(...page.items);cursor=page.next||'';pages++
+    }while(cursor&&pages<3&&newCount()<(more?8:12))
+  }catch(e){warning=e.message}
   finally{if(seq===searchSerial){busy=false;$('#search').removeAttribute('aria-busy')}}
+  if(seq!==searchSerial||!token)return
+  if(pages)searchPages.set(pageKey,cursor||null)
+  const found=choose()
+  if(!found.length){
+    showStatus(warning||'No encontré canciones individuales para «'+q+'». Prueba con el nombre completo o ajusta la duración.',
+      cursor&&pages?'expand':warning?'':'settings',cursor&&pages?'Buscar en la siguiente página':warning?'':'Filtros',true)
+    return
+  }
+  const added=addToStation(found)
+  const msg=added.length?('«'+q+'»: '+count(added.length,'canción nueva','canciones nuevas')+' en Radio libre.'):
+    ('«'+q+'»: las coincidencias ya estaban en Radio libre.')
+  showStatus(msg+(warning?' '+warning:''),cursor&&pages?'expand':'',cursor&&pages?'Sumar más resultados':'')
 }
 async function uploadPage(channelId,cursor,q){
   let list=pageTokens.get('channel-'+channelId)
@@ -1373,7 +1374,7 @@ async function extendArtists(available,rev){
     if(cursor===null&&Date.now()-(pageTokens.get('at-'+handle)||0)<3600000)continue
     let result
     for(let j=0;j<2;j++){
-      result=ch?await uploadPage(ch,cursor||'',genre()):await discover(genre(),cursor||'',a)
+      result=ch?await uploadPage(ch,cursor||'',''):await discover('',cursor||'',a)
       if(rev!==stationRev||!token)return
       cursor=result.next||null;pageTokens.set(handle,cursor);pageTokens.set('at-'+handle,Date.now())
       const fresh=result.items.filter(t=>artistKey(t.artist)===tag&&eligible(t)&&!played(t)&&!same(t,current))
@@ -1384,7 +1385,7 @@ async function extendArtists(available,rev){
   }
   if(rev!==stationRev||!token)return
   if(found.length){
-    merge(found);s.ids=uniq([...s.ids,...found.map(t=>t.id)]);save()
+    addToStation(found,false)
     autoTried=false;toast('Hay nuevas canciones de tus artistas.');render()
   }
 }
@@ -1453,7 +1454,7 @@ function connect(){
     const remember=data.has('remember'),stored=rememberKey(remember?k:'')
     token=k;autoTried=false;closeModal();toast(remember&&!stored?'Conectado, pero el navegador no pudo recordar la clave.':'Buscador de YouTube conectado');render()
     refreshSaved().then(render).catch(e=>showStatus(e.message,'','',true))
-    if(searchPending){const {q,more,discovery}=searchPending;searchPending=null;search(q,more,discovery)}
+    if(searchPending){const {q,more,discovery,forcedArtist}=searchPending;searchPending=null;search(q,more,discovery,forcedArtist)}
   })
 }
 let loadedKeyForKey=0
@@ -1477,7 +1478,7 @@ function settings(){
 function help(){
   dlg('Cómo usar Sonora',`<h3>Empezar a escuchar</h3><p>Elige tus artistas en la barra lateral y pulsa Iniciar radio. Mantén el video visible. Algunas canciones requieren pulsar el botón del reproductor de YouTube.</p>
   <h3>Escuchar mientras trabajas</h3><p>En tu computador, pulsa <b>Modo trabajo</b> antes de cambiar de pestaña. Mantén abierta Sonora y deja visible la ventana del video. Puedes pausar, saltar, marcar favoritas o bloquear temas desde allí. Usa <b>Volver aquí</b> para regresar el video a la radio.</p><p>Al mover el video, YouTube puede tardar un momento en retomarlo o pedirte que pulses reproducir. Si el navegador abre una ventana normal, colócala al lado de tu trabajo.</p>
-  <h3>Explorar</h3><p>Escribe un artista, género o título y pulsa Enter. Con una clave personal puedes ampliar la búsqueda en YouTube. Sin clave puedes explorar tu catálogo y agregar enlaces.</p>
+  <h3>Explorar</h3><p>Escribe un artista, género o título y pulsa Enter para sumar las coincidencias a Radio libre. Usa el botón + junto a un artista para buscar más solo de ese intérprete. Con una clave personal puedes consultar YouTube. Sin clave puedes explorar tu catálogo y agregar enlaces.</p>
   <h3>Tu mezcla</h3><p>La radio alterna artistas mientras haya otra opción disponible. Si se agotan los temas, intenta buscar más antes de reiniciar la ronda. Elige una canción directamente para escucharla otra vez. El historial de la radio es independiente de las listas guardadas.</p>
   <h3>Tus preferencias</h3><p>El corazón guarda el tema en Sonora. El bloqueo excluye esa interpretación de la reproducción y puedes revertirlo en Bloqueadas. El menú de cada canción permite corregir el artista y el título si se detectaron mal.</p>
   <div class="end">${act('privacy','Privacidad y términos','','text')}${act('dismiss','Listo','','primary')}</div>`)
@@ -1526,7 +1527,7 @@ function manual(t=null){
     inventory();if(current?.id===id)current=item
     closeModal();save()
     if(!l&&!t){
-      commitLocal(g);if(!selected(item))checkArtist(artist,true)
+      addToStation([item]);if(!selected(item))checkArtist(artist,true)
       if(view==='home'&&active!=='home')showStatus('Tu canción está en la radio. Pulsa Iniciar radio para cambiar la reproducción.')
     }else if(t&&s.selected&&!selected(item))checkArtist(artist,true)
     updatePlan();toast(t?'Cambios guardados':'Canción añadida')
@@ -1566,8 +1567,7 @@ function nav(v){
   view=v;$('#tracks').dataset.limit=80;render();scrollRail()
 }
 function home(){
-  invalidate();clearInput();sidebar(false);showStatus()
-  setStation('',matchTerm('Vallenato'));lastRequest='';nextToken='';scrollRail()
+  nav('home')
 }
 function handle(a,id,b){
   const t=track(id),l=listOf(view)
@@ -1612,7 +1612,7 @@ function handle(a,id,b){
       if(before)choose(before,active);else toast('No hay otra canción anterior en esta selección.')
       break
     }
-    case 'play':if(t){if(draft)commitLocal(draft);choose(t)}break
+    case 'play':if(t)choose(t);break
     case 'queueplay':if(t){if(!queue.find(x=>x.id===id))break;choose(t,active)}break
     case 'like':if(t)like(t);break
     case 'block':if(t)block(t);break
@@ -1651,8 +1651,9 @@ function handle(a,id,b){
       break
     case 'tracks':case 'discover':tab=a;drawTracks();break
     case 'submit':search($('#query').value);break
-    case 'grow':if(!busy)search(genre(),true,tab==='discover');break
-    case 'expand':if(!busy)search(lastRequest||genre(),true,false);break
+    case 'grow':if(!busy)search(lastRequest||'Vallenato',true,false,lastArtistRequest);break
+    case 'expand':if(!busy)search(lastRequest||'Vallenato',true,false,lastArtistRequest);break
+    case 'artistMore':{const name=artistsIn()[Number(id)];if(name&&!busy)search(name,true,false,name);break}
     case 'erase':confirmAction('Borrar datos locales','Se borrarán las listas, filtros, historial, preferencias y canciones que agregaste en este navegador.','Borrar',()=>{
       localStorage.removeItem(storageName);rememberKey('');token='';location.reload()
     });break
@@ -1677,9 +1678,8 @@ $('#artists').addEventListener('change',e=>{
 })
 $('#search').addEventListener('submit',e=>{e.preventDefault();const q=$('#query').value;consent(()=>search(q))})
 $('#query').addEventListener('input',e=>{
-  searchSerial++;busy=false;$('#search').removeAttribute('aria-busy');draft=e.target.value.trim();$('#clear').hidden=!draft&&!s.query
-  showStatus();$('#tracks').dataset.limit=80;drawTracks()
-  if(!draft&&s.query&&agreed)home()
+  searchSerial++;busy=false;$('#search').removeAttribute('aria-busy');draft=e.target.value.trim();$('#clear').hidden=!draft
+  showStatus()
 })
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){
@@ -1694,7 +1694,7 @@ window.addEventListener('resize',()=>{$('#pop').hidden=true;if(!isNarrow())sideb
 $('#query').value=s.query;$('#clear').hidden=!s.query
 sidebar(false);if(agreed)save()
 render()
-if(token)refreshSaved().then(render).catch(()=>{})
+if(token)refreshSaved().then(()=>active==='home'?updatePlan():render()).catch(()=>{})
 
 
 })()</script>
